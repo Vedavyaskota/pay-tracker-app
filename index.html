@@ -403,6 +403,7 @@
       <button class="btn secondary" id="btnExport">Export data (JSON)</button>
       <button class="btn secondary" id="btnImport">Import data (JSON)</button>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <div class="hint" id="appVersion"></div>
     </div>
   </section>
 </main>
@@ -434,6 +435,9 @@
 
 <script>
 "use strict";
+
+/* bump on every deploy — shown in Settings so you can tell which build you have */
+const APP_VERSION = "2026.08.14 · alarm wheels";
 
 /* ---------- storage ---------- */
 const ENTRIES_KEY = "pt_entries_v1";
@@ -1113,6 +1117,7 @@ document.querySelectorAll("nav button").forEach(btn => {
 
 function renderAll() { renderWeek(); renderMonths(); }
 renderAll();
+document.getElementById("appVersion").textContent = "App version: " + APP_VERSION;
 
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   navigator.serviceWorker.register("sw.js").catch(() => {});
