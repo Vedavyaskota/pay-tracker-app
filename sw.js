@@ -1,5 +1,5 @@
-const CACHE = "pay-tracker-v1";
-const ASSETS = ["./", "./index.html", "./manifest.json"];
+const CACHE = "pay-tracker-v2";
+const ASSETS = ["./", "./index.html", "./manifest.json", "./fonts/Roboto.woff2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
