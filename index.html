@@ -161,13 +161,32 @@
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   }
   .sheet-title { font-weight: 700; font-size: 16px; margin-bottom: 16px; text-align: center; }
-  .picker-row { display: flex; gap: 8px; margin-bottom: 16px; }
-  .picker-row select {
-    flex: 1; padding: 12px 8px; border-radius: 12px; min-height: 52px;
-    border: 1px solid var(--border); background: var(--card2); color: var(--text);
-    font-size: 20px; font-weight: 700; font-family: inherit; text-align: center;
-    -webkit-appearance: none; appearance: none;
+
+  /* iPhone-alarm-style scroll wheels: flick to spin, the value in the
+     center band is selected; nothing commits until ✓ Set time */
+  .wheel-frame {
+    position: relative; display: flex; gap: 8px;
+    height: 220px; margin-bottom: 16px;
   }
+  .wheel-band {
+    position: absolute; left: 0; right: 0; top: calc(50% - 22px); height: 44px;
+    background: var(--card2); border-radius: 12px; pointer-events: none;
+  }
+  .wheel {
+    flex: 1; height: 100%; overflow-y: auto; position: relative; z-index: 1;
+    padding: 88px 0; /* lets the first/last value reach the center band */
+    scroll-snap-type: y mandatory; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; text-align: center;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+    mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  }
+  .wheel::-webkit-scrollbar { display: none; }
+  .wheel > div {
+    height: 44px; line-height: 44px; scroll-snap-align: center;
+    font-size: 20px; font-weight: 400; color: var(--muted);
+  }
+  .wheel > div.on { color: var(--text); font-weight: 700; }
   .picker-actions { display: flex; gap: 8px; }
   .picker-actions .btn { margin-bottom: 0; }
 
@@ -397,10 +416,11 @@
 <div id="pickerOverlay" hidden>
   <div class="sheet">
     <div class="sheet-title" id="pickerTitle"></div>
-    <div class="picker-row">
-      <select id="pickHour" aria-label="Hour"></select>
-      <select id="pickMin" aria-label="Minutes"></select>
-      <select id="pickAmPm" aria-label="AM or PM"><option>AM</option><option>PM</option></select>
+    <div class="wheel-frame">
+      <div class="wheel-band"></div>
+      <div class="wheel" id="wheelHour" aria-label="Hour"></div>
+      <div class="wheel" id="wheelMin" aria-label="Minutes"></div>
+      <div class="wheel" id="wheelAmPm" aria-label="AM or PM"></div>
     </div>
     <button class="btn green" id="pickerSet">✓ Set time</button>
     <div class="picker-actions">
@@ -665,13 +685,38 @@ document.getElementById("dayList").addEventListener("click", ev => {
   }
 });
 
-/* ---------- time picker sheet (explicit ✓ confirm; scrolling never commits) ---------- */
+/* ---------- time picker sheet (iPhone-alarm-style wheels; explicit ✓ confirm;
+   spinning the wheels never commits — only the ✓ button saves) ---------- */
 const pickerOverlay = document.getElementById("pickerOverlay");
-const pickHour = document.getElementById("pickHour");
-const pickMin = document.getElementById("pickMin");
-const pickAmPm = document.getElementById("pickAmPm");
-pickHour.innerHTML = Array.from({ length: 12 }, (_, i) => "<option>" + (i + 1) + "</option>").join("");
-pickMin.innerHTML = Array.from({ length: 60 }, (_, i) => "<option>" + String(i).padStart(2, "0") + "</option>").join("");
+const wheelHour = document.getElementById("wheelHour");
+const wheelMin = document.getElementById("wheelMin");
+const wheelAmPm = document.getElementById("wheelAmPm");
+const ROW_H = 44;
+
+function buildWheel(el, values) {
+  el.innerHTML = values.map(v => "<div>" + v + "</div>").join("");
+  el.addEventListener("scroll", () => requestAnimationFrame(() => highlightWheel(el)), { passive: true });
+  el.addEventListener("click", ev => {
+    const item = ev.target.closest(".wheel > div");
+    if (!item) return;
+    el.scrollTo({ top: [...el.children].indexOf(item) * ROW_H, behavior: "smooth" });
+  });
+}
+buildWheel(wheelHour, Array.from({ length: 12 }, (_, i) => i + 1));
+buildWheel(wheelMin, Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0")));
+buildWheel(wheelAmPm, ["AM", "PM"]);
+
+function wheelIndex(el) {
+  return Math.max(0, Math.min(el.children.length - 1, Math.round(el.scrollTop / ROW_H)));
+}
+function highlightWheel(el) {
+  const idx = wheelIndex(el);
+  for (let i = 0; i < el.children.length; i++) el.children[i].classList.toggle("on", i === idx);
+}
+function setWheel(el, idx) {
+  el.scrollTop = idx * ROW_H;
+  highlightWheel(el);
+}
 
 let picking = null; /* {key, field} */
 
@@ -680,21 +725,22 @@ function openPicker(key, field) {
   const e = entries[key] || {};
   const cur = e[field] || (field === "in" ? "09:00" : "17:00");
   const [h24, m] = cur.split(":").map(Number);
-  pickHour.value = String((h24 % 12) || 12);
-  pickMin.value = String(m).padStart(2, "0");
-  pickAmPm.value = h24 >= 12 ? "PM" : "AM";
   const d = fromISO(key);
   document.getElementById("pickerTitle").textContent =
     dayNames[(d.getDay() + 6) % 7] + " " + fmtShort(d) + " · " + (field === "in" ? "Clock in" : "Clock out");
-  pickerOverlay.hidden = false;
+  pickerOverlay.hidden = false; /* wheels need layout before scrollTop can be set */
+  setWheel(wheelHour, ((h24 % 12) || 12) - 1);
+  setWheel(wheelMin, m);
+  setWheel(wheelAmPm, h24 >= 12 ? 1 : 0);
 }
 function closePicker() { pickerOverlay.hidden = true; picking = null; }
 
 document.getElementById("pickerSet").onclick = () => {
   if (!picking) return;
-  const h12 = Number(pickHour.value);
-  const h24 = pickAmPm.value === "PM" ? (h12 % 12) + 12 : h12 % 12;
-  setEntryField(picking.key, picking.field, String(h24).padStart(2, "0") + ":" + pickMin.value);
+  const h12 = wheelIndex(wheelHour) + 1;
+  const isPM = wheelIndex(wheelAmPm) === 1;
+  const h24 = isPM ? (h12 % 12) + 12 : h12 % 12;
+  setEntryField(picking.key, picking.field, String(h24).padStart(2, "0") + ":" + String(wheelIndex(wheelMin)).padStart(2, "0"));
   closePicker();
 };
 document.getElementById("pickerClear").onclick = () => {
