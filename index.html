@@ -29,6 +29,15 @@
     --border: #d8dfe8;
     --radius: 12px;
   }
+  :root[data-theme="dark"] {
+    --bg: #0e1116;
+    --card: #171c24;
+    --card2: #1e2530;
+    --text: #e8edf4;
+    --muted: #8b96a5;
+    --green-ink: #34c98e;
+    --border: #2a3342;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -51,7 +60,9 @@
   header .sync { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
   header .sync.ok { color: var(--green-ink); }
   header .sync.warn { color: var(--danger); }
-  main { padding: 16px 16px 24px; max-width: 560px; margin: 0 auto; }
+  /* every tab at least fills the screen so the fixed tab bar and the iOS
+     toolbar never jump when switching to a shorter page (e.g. Months) */
+  main { padding: 16px 16px 24px; max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100svh; }
   .tabpage { display: none; }
   .tabpage.active { display: block; }
 
@@ -214,7 +225,7 @@
   }
   .btn:active { opacity: 0.9; }
   .btn.secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
-  .btn.green { background: var(--green); color: var(--green-ink); }
+  .btn.green { background: var(--green); color: #06281c; }
   .btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
@@ -301,6 +312,14 @@
         <div class="hint">New phone, or added to home screen and data missing? Paste your personal setup link here and tap Connect — your data loads from your Google Sheet.</div>
       </div>
       <button class="btn" id="btnApplySetup">Connect</button>
+    </div>
+
+    <div class="group">
+      <h3>Appearance</h3>
+      <div class="setting switch-row">
+        <label for="setDark">Dark theme</label>
+        <input type="checkbox" class="toggle" id="setDark">
+      </div>
     </div>
 
     <div class="group">
@@ -402,7 +421,7 @@ const SETTINGS_KEY = "pt_settings_v1";
 
 /* rateChanges: [{from:"2026-08-01", rate:25}, …] — the new rate applies to
    that day and onward; days before keep the previous rate */
-const defaults = { rate: 20, cur: "$", ot: false, otAfter: 40, otMult: 1.5, rateChanges: [], webhook: "", token: "", ghRepo: "", ghToken: "" };
+const defaults = { rate: 20, cur: "$", ot: false, otAfter: 40, otMult: 1.5, rateChanges: [], theme: "light", webhook: "", token: "", ghRepo: "", ghToken: "" };
 let settings = { ...defaults, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}")) };
 let entries = JSON.parse(localStorage.getItem(ENTRIES_KEY) || "{}");
 /* editedAt: last local change; syncedAt: last successful sheet sync */
@@ -411,6 +430,14 @@ function saveMeta() { localStorage.setItem("pt_meta_v1", JSON.stringify(meta)); 
 
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
 function saveEntries() { localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries)); }
+
+/* theme: light is the default; dark is a per-device choice in Settings */
+function applyTheme() {
+  document.documentElement.dataset.theme = settings.theme === "dark" ? "dark" : "light";
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = settings.theme === "dark" ? "#0e1116" : "#e8edf4";
+}
+applyTheme();
 
 /* one-tap setup: .../#cfg=<base64 JSON of settings> pre-fills settings
    (webhook, token, repo) without typing. The same code can be pasted into
@@ -767,6 +794,13 @@ bindSetting("setOTMult", "otMult", true);
 bindSetting("setWebhook", "webhook", false);
 bindSetting("setGhRepo", "ghRepo", false);
 bindSetting("setGhToken", "ghToken", false);
+const darkToggle = document.getElementById("setDark");
+darkToggle.checked = settings.theme === "dark";
+darkToggle.addEventListener("change", () => {
+  settings.theme = darkToggle.checked ? "dark" : "light";
+  saveSettings();
+  applyTheme();
+});
 const otToggle = document.getElementById("setOT");
 otToggle.checked = settings.ot;
 document.getElementById("otSettings").style.display = settings.ot ? "block" : "none";
@@ -1026,6 +1060,7 @@ document.querySelectorAll("nav button").forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b === btn));
     document.querySelectorAll(".tabpage").forEach(p => p.classList.toggle("active", p.id === "page-" + btn.dataset.tab));
+    window.scrollTo(0, 0); /* fresh page starts at the top — no clamped-scroll jump */
     renderAll();
   };
 });
