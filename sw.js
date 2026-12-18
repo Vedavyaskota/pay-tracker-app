@@ -8,7 +8,8 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    // cache storage is shared across the whole github.io origin — only touch our own
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("pay-tracker-") && k !== CACHE).map(k => caches.delete(k))))
   );
   self.clients.claim();
 });
